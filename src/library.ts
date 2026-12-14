@@ -31,6 +31,9 @@ export function resolveConfiguredPath(configured: string | undefined): string {
 /** Past this, tool results carry an explicit warning rather than a quiet age note. */
 export const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/** Upper bound on snapshot file size to prevent unbounded memory reads. */
+export const MAX_SNAPSHOT_BYTES = 50 * 1024 * 1024;
+
 export interface Snapshot {
   library: TransferLibrary;
   stamp?: SnapshotStamp;
@@ -46,7 +49,17 @@ export class SnapshotUnavailableError extends Error {
   }
 }
 
-let cache: { path: string; mtimeMs: number; snapshot: Snapshot } | undefined;
+let cache: { path: string; mtimeMs: number; size: number; snapshot: Snapshot } | undefined;
+
+function isTransferLibrary(value: unknown): value is TransferLibrary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    Array.isArray(candidate.recipes) &&
+    Array.isArray(candidate.collections) &&
+    Array.isArray(candidate.memberships)
+  );
+}
 
 /**
  * Re-reads whenever the file changes, so a long-lived server never serves a snapshot
@@ -56,26 +69,40 @@ export async function loadSnapshot(): Promise<Snapshot> {
   const path = snapshotPath();
 
   let mtimeMs: number;
+  let size: number;
   try {
     // Also materialises the file if iCloud has evicted it to a placeholder.
-    mtimeMs = (await stat(path)).mtimeMs;
+    const info = await stat(path);
+    if (!info.isFile()) {
+      throw new Error("snapshot path is not a regular file");
+    }
+    if (info.size > MAX_SNAPSHOT_BYTES) {
+      throw new Error(`snapshot exceeds ${MAX_SNAPSHOT_BYTES} bytes`);
+    }
+    mtimeMs = info.mtimeMs;
+    size = info.size;
   } catch (cause) {
     throw new SnapshotUnavailableError(path, cause);
   }
 
-  if (cache && cache.path === path && cache.mtimeMs === mtimeMs) {
+  if (cache && cache.path === path && cache.mtimeMs === mtimeMs && cache.size === size) {
     return cache.snapshot;
   }
 
-  let document: SwizzleDocument;
+  let raw: unknown;
   try {
-    document = JSON.parse(await readFile(path, "utf8")) as SwizzleDocument;
+    raw = JSON.parse(await readFile(path, "utf8"));
   } catch (cause) {
     throw new SnapshotUnavailableError(path, cause);
   }
 
-  if (!document.library) {
-    throw new SnapshotUnavailableError(path, new Error("document has no library"));
+  if (!raw || typeof raw !== "object") {
+    throw new SnapshotUnavailableError(path, new Error("document is not a JSON object"));
+  }
+
+  const document = raw as SwizzleDocument;
+  if (!isTransferLibrary(document.library)) {
+    throw new SnapshotUnavailableError(path, new Error("document has no valid library"));
   }
 
   const snapshot: Snapshot = {
@@ -87,7 +114,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
     path,
   };
 
-  cache = { path, mtimeMs, snapshot };
+  cache = { path, mtimeMs, size, snapshot };
   return snapshot;
 }
 

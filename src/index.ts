@@ -30,6 +30,13 @@ const { version } = JSON.parse(
 
 const server = new McpServer({ name: "swizzler", version });
 
+const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
 type ToolResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
 function text(body: string, isError = false): ToolResult {
@@ -70,6 +77,7 @@ server.registerTool(
       "Use this when the user asks whether their recipes are up to date, or when a recipe " +
       "they expect seems to be missing.",
     inputSchema: {},
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async () =>
     withSnapshot((snapshot) => {
@@ -104,6 +112,7 @@ server.registerTool(
       "Explain why the Swizzler library is missing or not updating, by checking iCloud Drive " +
       "on this Mac and the state of the snapshot file. Use when recipes are missing or stale.",
     inputSchema: {},
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async () => {
     const state = await iCloudDriveState();
@@ -143,10 +152,10 @@ server.registerTool(
       "Search the user's own cocktail library by name, ingredient, spirit, or collection. " +
       "Returns one line per match. Omit every filter to list the whole library.",
     inputSchema: {
-      query: z.string().optional().describe("Free text matched against recipe names and keywords"),
-      ingredient: z.string().optional().describe('Ingredient the recipe must contain, e.g. "mezcal"'),
-      spirit: z.string().optional().describe('Base spirit category, e.g. "gin", "rum"'),
-      collection: z.string().optional().describe("Only recipes in this collection"),
+      query: z.string().max(500).optional().describe("Free text matched against recipe names and keywords"),
+      ingredient: z.string().max(200).optional().describe('Ingredient the recipe must contain, e.g. "mezcal"'),
+      spirit: z.string().max(100).optional().describe('Base spirit category, e.g. "gin", "rum"'),
+      collection: z.string().max(200).optional().describe("Only recipes in this collection"),
       favouritesOnly: z.boolean().optional().describe("Restrict to favourites"),
       nextRoundOnly: z
         .boolean()
@@ -154,6 +163,7 @@ server.registerTool(
         .describe('Restrict to recipes flagged "Next Round" — the user\'s queue'),
       limit: z.number().int().min(1).max(200).optional().describe("Max results (default 50)"),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async ({ query, ingredient, spirit, collection, favouritesOnly, nextRoundOnly, limit }) =>
     withSnapshot((snapshot) => {
@@ -203,7 +213,8 @@ server.registerTool(
   {
     title: "Get recipe",
     description: "Full details for one recipe in the user's library, by name or id.",
-    inputSchema: { name: z.string().describe("Recipe name or id") },
+    inputSchema: { name: z.string().max(500).describe("Recipe name or id") },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async ({ name }) =>
     withSnapshot((snapshot) => {
@@ -232,6 +243,7 @@ server.registerTool(
     inputSchema: {
       limit: z.number().int().min(1).max(100).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async ({ limit }) =>
     withSnapshot((snapshot) => {
@@ -256,6 +268,7 @@ server.registerTool(
     title: "List collections",
     description: "List the user's recipe collections and how many recipes each holds.",
     inputSchema: {},
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async () =>
     withSnapshot((snapshot) => {
@@ -280,7 +293,7 @@ server.registerTool(
       "Given the bottles and ingredients the user has on hand, find recipes they can make. " +
       "Set allowMissing above 0 to include near-misses and see what is missing.",
     inputSchema: {
-      ingredients: z.array(z.string()).min(1).describe("Ingredients on hand"),
+      ingredients: z.array(z.string().max(200)).min(1).max(200).describe("Ingredients on hand"),
       allowMissing: z
         .number()
         .int()
@@ -290,6 +303,7 @@ server.registerTool(
         .describe("How many ingredients may be missing (default 0)"),
       limit: z.number().int().min(1).max(100).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async ({ ingredients, allowMissing, limit }) =>
     withSnapshot((snapshot) => {
@@ -335,6 +349,7 @@ server.registerTool(
       minRating: z.number().min(1).max(5).optional().describe("Only recipes averaging at least this"),
       limit: z.number().int().min(1).max(100).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   async ({ minRating, limit }) =>
     withSnapshot((snapshot) => {

@@ -53,7 +53,7 @@ export async function iCloudDriveState(): Promise<ICloudDriveState> {
 
   const plist = join(homedir(), "Library/Preferences/MobileMeAccounts.plist");
   try {
-    const { stdout } = await run("plutil", ["-convert", "json", "-o", "-", plist], {
+    const { stdout } = await run("/usr/bin/plutil", ["-convert", "json", "-o", "-", "--", plist], {
       timeout: 5_000,
     });
     return parseICloudDriveState(JSON.parse(stdout));
