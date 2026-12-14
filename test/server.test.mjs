@@ -119,6 +119,10 @@ test("exposes the expected tools", async () => {
     "what_can_i_make",
     "whats_next",
   ]);
+  for (const tool of tools) {
+    assert.equal(tool.annotations?.readOnlyHint, true);
+    assert.equal(tool.annotations?.destructiveHint, false);
+  }
 
   await client.close();
 });
@@ -319,4 +323,18 @@ test("diagnose_sync still answers when the snapshot is missing", async () => {
   assert.match(body, /No Swizzler library snapshot at/);
 
   await client.close();
+});
+
+test("handles malformed snapshot JSON cleanly", async () => {
+  for (const payload of ["null", "{}", JSON.stringify({ library: { recipes: "bad" } })]) {
+    const path = join(workDir, `malformed-${Math.random().toString(36).slice(2)}.swizzle`);
+    writeFileSync(path, payload);
+    const client = await connect(path);
+
+    const result = await client.callTool({ name: "search_recipes", arguments: {} });
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), /No Swizzler library snapshot at/);
+
+    await client.close();
+  }
 });
