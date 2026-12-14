@@ -1,6 +1,6 @@
 # swizzler-mcp
 
-An MCP server that lets an AI assistant read your Swizzler cocktail library — search
+An MCP server that lets an AI assistant read your [Swizzler](https://swizzler.app/) cocktail library — search
 recipes, pull up a spec, work out what you can make from the bottles on your shelf, and
 look at what you've actually been drinking. Works with Claude, Codex, and other
 MCP-compatible clients.
